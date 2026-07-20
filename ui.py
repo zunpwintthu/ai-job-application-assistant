@@ -13,6 +13,15 @@ from src.matcher import JobMatch, rank_jobs
 load_dotenv()
 st.set_page_config(page_title="CareerMatch AI", page_icon="🎯", layout="wide")
 
+
+def get_credential(name: str) -> str:
+    """Read a hosted Streamlit secret first, then fall back to local .env."""
+    try:
+        hosted_value = st.secrets.get(name, "")
+    except FileNotFoundError:
+        hosted_value = ""
+    return str(hosted_value or os.getenv(name, "")).strip()
+
 st.markdown(
     """
     <style>
@@ -186,8 +195,8 @@ if find_clicked:
         cv_text = get_cv()
         with st.spinner("Searching and comparing current jobs…"):
             jobs = search_jobs(
-                os.getenv("ADZUNA_APP_ID", ""),
-                os.getenv("ADZUNA_APP_KEY", ""),
+                get_credential("ADZUNA_APP_ID"),
+                get_credential("ADZUNA_APP_KEY"),
                 country_code,
                 keywords,
                 location,
