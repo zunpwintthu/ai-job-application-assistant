@@ -18,7 +18,7 @@ def read_multiline(label: str) -> str:
 
 def main() -> None:
     load_dotenv()
-    print("AI Job Application Assistant\n")
+    print("AI Job Application Assistant (Ollama local mode by default)\n")
     company = input("Company name: ").strip()
     role_title = input("Role title: ").strip()
     cv_text = read_multiline("CV text")
@@ -45,4 +45,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

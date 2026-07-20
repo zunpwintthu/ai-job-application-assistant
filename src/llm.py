@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from typing import TypeVar
 
@@ -23,16 +24,43 @@ PROMPTS = {
 }
 
 
-def _client() -> tuple[OpenAI, str]:
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY is missing. Copy .env.example to .env and add your key.")
-    return OpenAI(api_key=api_key), os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+def _client() -> tuple[OpenAI, str, str]:
+    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
+    if provider == "ollama":
+        client = OpenAI(
+            base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1"),
+            api_key="ollama",  # Ollama requires a value but does not use it.
+        )
+        return client, os.getenv("OLLAMA_MODEL", "qwen3:8b"), provider
+    if provider == "openai":
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key or api_key == "replace_with_your_key":
+            raise RuntimeError("OPENAI_API_KEY is missing. Add it to .env or use LLM_PROVIDER=ollama.")
+        return OpenAI(api_key=api_key), os.getenv("OPENAI_MODEL", "gpt-4.1-mini"), provider
+    raise RuntimeError("LLM_PROVIDER must be either 'ollama' or 'openai'.")
 
 
 def _structured(prompt: str, schema: type[T]) -> T:
-    client, model = _client()
+    client, model, provider = _client()
     try:
+        if provider == "ollama":
+            schema_prompt = (
+                f"{prompt}\n\nReturn only a JSON object matching this schema exactly:\n"
+                f"{json.dumps(schema.model_json_schema())}"
+            )
+            response = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": schema_prompt},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0,
+            )
+            content = response.choices[0].message.content
+            if not content:
+                raise ValueError("Ollama returned no content.")
+            return schema.model_validate_json(content)
         response = client.responses.parse(
             model=model,
             input=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
@@ -42,7 +70,9 @@ def _structured(prompt: str, schema: type[T]) -> T:
             raise ValueError("The model returned no structured result.")
         return response.output_parsed
     except Exception as exc:
-        raise RuntimeError(f"OpenAI request or structured output failed: {exc}") from exc
+        name = "Ollama" if provider == "ollama" else "OpenAI"
+        hint = " Make sure Ollama is running and the configured model has been pulled." if provider == "ollama" else ""
+        raise RuntimeError(f"{name} request or structured output failed: {exc}.{hint}") from exc
 
 
 def extract_requirements(job_description: str) -> RequirementsResult:
@@ -63,4 +93,3 @@ def review_application(cv_text: str, summary: str, cover_letter: str) -> ReviewR
 
 def revise_application(cv_text: str, summary: str, cover_letter: str, feedback: list[str]) -> ApplicationResult:
     return _structured(PROMPTS["revise"].format(cv_text=cv_text, feedback=feedback, summary=summary, cover_letter=cover_letter), ApplicationResult)
-

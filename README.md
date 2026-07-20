@@ -1,6 +1,6 @@
 # AI Job Application Assistant
 
-A beginner-friendly command-line project that compares a CV with a job description, generates evidence-based application content, reviews it once, and saves the result through a local MCP server. It prepares drafts only—it never submits an application.
+A beginner-friendly command-line project that compares a CV with a job description, generates evidence-based application content, reviews it once, and saves the result through a local MCP server. It uses free local Ollama by default, with OpenAI as an optional provider. It prepares drafts only—it never submits an application.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ The shared state is defined in `src/models.py`. Conditional edges stop invalid i
 
 ## What OpenAI and MCP do
 
-The OpenAI Responses API provides structured requirement extraction, CV comparison, a 0–100 score, writing, review, and revision. Prompts tell the model to rely only on CV evidence; missing evidence must remain missing or unclear.
+The selected model provides structured requirement extraction, CV comparison, a 0–100 score, writing, review, and revision. Ollama uses its OpenAI-compatible local API and JSON mode; the optional OpenAI provider uses the Responses API. Prompts tell both providers to rely only on CV evidence; missing evidence must remain missing or unclear.
 
 The save node does not write files directly. `src/mcp_client.py` starts `mcp_server.py` over standard input/output and calls its `save_application` tool. The server saves JSON in `data/applications/`. Its second tool, `list_applications`, lists saved files.
 
@@ -52,7 +52,21 @@ python -m pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` and replace the placeholder with your OpenAI API key. You can also change `OPENAI_MODEL`. `.env` and generated application JSON files are ignored by Git.
+Install [Ollama](https://ollama.com/download), then download the default local model:
+
+```bash
+ollama pull qwen3:8b
+```
+
+Copy `.env.example` to `.env`. Its default configuration uses Ollama and needs no paid API key:
+
+```env
+LLM_PROVIDER=ollama
+OLLAMA_MODEL=qwen3:8b
+OLLAMA_BASE_URL=http://localhost:11434/v1
+```
+
+To use OpenAI instead, set `LLM_PROVIDER=openai` and configure `OPENAI_API_KEY` and `OPENAI_MODEL`. `.env` and generated application JSON files are ignored by Git.
 
 ## Run the CLI
 
@@ -61,6 +75,28 @@ python app.py
 ```
 
 Enter the company and role on one line. CV and job-description fields accept multiple lines; enter `END` on a line by itself to finish each field. Review the final content carefully before using it.
+
+## Run the web dashboard
+
+The dashboard accepts PDF, DOCX, and TXT CVs, searches live Adzuna listings, ranks each role, shows advertised or clearly labeled estimated salary ranges, and provides external Indeed and LinkedIn searches.
+
+1. Register for free Adzuna API credentials at [developer.adzuna.com](https://developer.adzuna.com/).
+2. Add the credentials to `.env`:
+
+```env
+ADZUNA_APP_ID=your_app_id
+ADZUNA_APP_KEY=your_app_key
+```
+
+3. Start the dashboard:
+
+```bash
+streamlit run ui.py
+```
+
+Open the local address shown in Terminal. The CV is parsed locally and is not saved by the dashboard. Live job search sends only the role keywords and location to Adzuna, not the CV. You can use manual comparison without Adzuna credentials by pasting a job description.
+
+Match percentages are explainable skill-and-keyword coverage indicators, not predictions of hiring decisions. Salary labels distinguish advertised figures, Adzuna-predicted figures, market estimates derived from returned listings, and unavailable data.
 
 ## Run tests
 
@@ -97,11 +133,14 @@ Then inspect or call `save_application` and `list_applications` in the browser U
 
 ## Limitations
 
-- Model output can still be imperfect; human review is mandatory.
+- Local or hosted model output can still be imperfect; human review is mandatory.
+- Ollama must remain running while the CLI processes an application.
+- Local output quality and speed depend on the selected model and computer.
 - Plain pasted text is used rather than PDF/DOCX parsing.
+- The CLI uses pasted text; the dashboard supports PDF, DOCX, and TXT uploads. Scanned PDFs need OCR and may not extract correctly.
 - Scoring is a model assessment, not an employer decision.
 - The first version has no web interface, authentication, database, or application submission.
 - A draft is saved after the single allowed revision even if the second review still fails, with feedback included.
+- Indeed and LinkedIn are opened as user-controlled searches and are not scraped. Live in-app listings come from the authorized Adzuna API.
 
 Possible improvements include document upload, deterministic skill taxonomies, configurable scoring, multiple saved versions, a web UI, stronger factual-consistency checks, and optional human approval checkpoints.
-
