@@ -2,6 +2,12 @@
 
 A beginner-friendly command-line project that compares a CV with a job description, generates evidence-based application content, reviews it once, and saves the result through a local MCP server. It uses free local Ollama by default, with OpenAI as an optional provider. It prepares drafts only—it never submits an application.
 
+## Live demo
+
+Try the deployed application: **[NorthenStar AI Job Assistant](https://northenstar-ai-job-assistant.streamlit.app/)**
+
+Upload a PDF, DOCX, or TXT CV, search current roles, review explainable match scores, and compare salary information. Uploaded CVs are processed for the active session and are not committed to this repository.
+
 ## Architecture
 
 ```text
